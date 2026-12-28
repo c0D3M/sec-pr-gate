@@ -1,0 +1,11 @@
+{
+  "status": "not_run",
+  "evaluation_type": "live_llm_evaluation",
+  "label": "Live Claude Evaluation (Not Yet Run)",
+  "model_id": "claude-sonnet-5-6",
+  "low_cost_model_option": "claude-haiku-5-5",
+  "instructions": "Run locally with your own ANTHROPIC_API_KEY to generate real live metrics (no fabricated values are committed here): python -m src.evaluate --live",
+  "metrics": null,
+  "misclassifications": [],
+  "results": []
+}

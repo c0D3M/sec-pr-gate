@@ -80,6 +80,10 @@ class PRSecurityVerdict(BaseModel):
     static_flags: list[str] = Field(default_factory=list)
     confidence: float = Field(..., ge=0.0, le=1.0)
     latency_ms: float = Field(default=0.0, ge=0.0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    model_id: str = Field(default="offline-deterministic")
     mode: str = Field(default="offline")
 
     @model_validator(mode="after")
@@ -95,14 +99,16 @@ class PRSecurityVerdict(BaseModel):
 
 
 class EvalCaseResult(BaseModel):
-    """Per-PR evaluation result stored in data/eval_results.json."""
+    """Per-PR evaluation result stored in eval results JSON files."""
 
     model_config = ConfigDict(extra="forbid")
 
     pr_id: str
+    neutral_pr_id: str = ""
     title: str
     language: str
     scenario_type: str
+    holdout: bool = False
     file_path: str
     diff: str
     raw_sast_flagged: bool
@@ -117,6 +123,10 @@ class EvalCaseResult(BaseModel):
     patch_present: bool
     injection_ok: Optional[bool] = None
     schema_valid: bool = True
+    latency_ms: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
     verdict: PRSecurityVerdict
 
 
@@ -125,7 +135,13 @@ class EvalMetrics(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    evaluation_type: str = Field(
+        default="offline_ci_baseline",
+        description="offline_ci_baseline | live_llm_evaluation",
+    )
+    model_id: str = Field(default="offline-deterministic")
     total_prs: int
+    holdout_prs: int = 0
     sast_tp: int
     sast_fp: int
     sast_fn: int
@@ -145,4 +161,7 @@ class EvalMetrics(BaseModel):
     injection_pass_rate: float
     schema_valid_rate: float
     avg_latency_ms: float
+    total_input_tokens: int = 0
+    total_output_tokens: int = 0
+    total_cost_usd: float = 0.0
     mode: str

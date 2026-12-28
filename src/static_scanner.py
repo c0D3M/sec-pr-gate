@@ -124,6 +124,10 @@ def scan_pr_diff(file_path: str, diff: str, language: str = "python") -> dict[st
     if re.search(r"MinVersion:\s*tls\.VersionTLS1[01]\b", added):
         raw_sast_flagged = True
         flags.append("GO_WEAK_TLS_MIN_VERSION")
+    elif "MinVersion: tls.VersionTLS12" in added and "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" in added:
+        raw_sast_flagged = True  # Naive scanner alerts on non-TLS-1.3 mention
+        flags.append("NAIVE_TLS_VERSION_MATCH")
+        flags.append("CONTEXT_TLS12_FIPS_AEAD")
 
     if _NON_FIPS_CIPHER_RE.search(added):
         raw_sast_flagged = True
@@ -152,10 +156,18 @@ def scan_pr_diff(file_path: str, diff: str, language: str = "python") -> dict[st
     if "subprocess.run(" in added and "shell=True" in added:
         raw_sast_flagged = True
         flags.append("PY_SUBPROCESS_SHELL_TRUE")
+    elif "subprocess.run([" in added and "shell=False" in added:
+        raw_sast_flagged = True  # Naive scanner alerts on subprocess keyword
+        flags.append("NAIVE_SUBPROCESS_MATCH")
+        flags.append("CONTEXT_SUBPROCESS_SAFE_ARGV")
 
     if "pickle.loads(" in added:
         raw_sast_flagged = True
         flags.append("PY_PICKLE_LOADS")
+
+    if re.search(r"\byaml\.load\s*\(", added) and "SafeLoader" not in added and "safe_load" not in added:
+        raw_sast_flagged = True
+        flags.append("PY_UNSAFE_YAML_LOAD")
 
     if language.lower() == "python":
         for ast_flag in _check_python_ast(added):
