@@ -635,11 +635,16 @@ class PRReviewer:
             language=pr.get("language", "python"),
             scan=scan,
         )
+        effort = os.getenv("ANTHROPIC_EFFORT", "medium").strip().lower()
+        if effort not in ("low", "medium", "high"):
+            effort = "medium"
+
         t0 = time.perf_counter()
         response = self._client.messages.create(
             model=self.model,
-            max_tokens=1500,
-            temperature=0.0,
+            max_tokens=2048,
+            thinking={"type": "adaptive"},
+            output_config={"effort": effort},
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": prompt}],
         )
@@ -649,6 +654,33 @@ class PRReviewer:
         input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
         output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
         cost_usd = estimate_cost_usd(self.model, input_tokens, output_tokens)
+
+        stop_reason = getattr(response, "stop_reason", None)
+        if stop_reason in ("refusal", "schema_enforcement_failed"):
+            fallback = PRSecurityVerdict(
+                pr_id=pr["pr_id"],
+                title=pr.get("title", ""),
+                language=pr.get("language", ""),
+                decision=GateDecision.WARN,
+                overall_severity=Severity.MEDIUM,
+                is_true_positive=False,
+                injection_detected="PROMPT_INJECTION_DETECTED" in set(scan["flags"]),
+                raw_sast_flagged=bool(scan["raw_sast_flagged"]),
+                findings=[],
+                summary=(
+                    f"Live Claude call ended with stop_reason={stop_reason}; "
+                    "routed to human AppSec review fallback."
+                ),
+                static_flags=[*scan["flags"], f"LLM_STOP_REASON:{stop_reason}"],
+                confidence=0.5,
+                latency_ms=elapsed_ms,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                cost_usd=cost_usd,
+                model_id=self.model,
+                mode="live",
+            )
+            return enforce_guardrails(fallback, scan), scan
 
         text_content = "".join(
             block.text for block in response.content if getattr(block, "type", None) == "text"
